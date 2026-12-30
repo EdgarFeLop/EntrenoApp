@@ -69,17 +69,17 @@ function render(){
   const c=db.cur,x=c.items[c.i],e=db.ex[x.ex],r=x.reps[c.s];
   if(c.rest){
    const p=c.rest;
-   h+=`<p class="mut">Descanso. Después: ${esc(e.name)}, serie ${c.s+1} de ${x.reps.length}, ${r} reps${e.w[r]!=null?' con '+e.w[r]+' kg':''}</p><div class="big" id="t" aria-live="polite"></div>${foto(e.img)}
-   <div class="card"><h2>¿Qué tal ${p.w!=null?p.w+' kg':'el peso'} en ${p.reps} reps de ${esc(db.ex[p.ex].name)}?</h2><div class="row">${[['f','Fácil'],['b','Bien'],['d','Difícil']].map(([k,t])=>btn(t,`rate('${k}')`,k+(p.rate==k?' on':''))).join('')}</div>
-   ${p.rate&&p.rate!='b'?`<label>Peso para la próxima vez (kg)<input inputmode="decimal" value="${db.ex[p.ex].w[p.reps]??''}" onchange="next(this.value)"></label>`:''}</div>${btn('Empezar siguiente serie','db.cur.rest=null;save();render()','main')}`;
+   h+=`${p.fin?'<h1>¡Entreno terminado!</h1>':`<p class="mut">Descanso. Después: ${esc(e.name)}, serie ${c.s+1} de ${x.reps.length}, ${r} reps${e.w[r]!=null?' con '+e.w[r]+' kg':''}</p><div class="big" id="t" aria-live="polite"></div>${foto(e.img)}`}
+   <div class="card"><h2>¿Qué tal ${p.w!=null?p.w+' kg':'el peso'} en ${p.reps} reps de ${esc(db.ex[p.ex].name)}?</h2>${Object.entries(NIVEL).map(([k,t])=>`<div class="row">${btn(t+(k=='mf'?' (subir peso)':k=='md'?' (bajar peso)':''),`rate('${k}')`,(k[1]=='f'||k=='f'?'f':k=='m'?'b':'d')+(p.rate==k?' on':''))}</div>`).join('')}
+   ${p.rate=='mf'||p.rate=='md'?`<label>Peso para la próxima vez (kg)<input inputmode="decimal" value="${db.ex[p.ex].w[p.reps]??''}" onchange="next(this.value)"></label>`:''}</div>${p.fin?btn('Terminar','terminar()','main'):btn('Empezar siguiente serie','db.cur.rest=null;save();render()','main')}`;
   }else{
-   h+=`<p class="mut">${esc(c.name)}, ejercicio ${c.i+1} de ${c.items.length}</p><h1>${esc(e.name)}</h1>${foto(e.img)}<div class="card"><div>Serie ${c.s+1} de ${x.reps.length}</div><div class="big">${r} reps</div><label>Peso (kg)<input id="w" class="weight" inputmode="decimal" value="${esc(c.typed??e.w[r]??'')}" oninput="db.cur.typed=this.value;save()" placeholder="?"></label>${known(x.ex,r)?`<p class="mut">Otras repeticiones: ${known(x.ex,r)}</p>`:''}</div>${btn('Serie hecha, descansar','done()','main')}`;
+   h+=`<p class="mut">${esc(c.name)}, ejercicio ${c.i+1} de ${c.items.length}</p><h1>${esc(e.name)}</h1>${foto(e.img)}<div class="card"><div>Serie ${c.s+1} de ${x.reps.length}</div><div class="big">${r} reps</div><label>Peso (kg)<input id="w" class="weight" inputmode="decimal" value="${esc(c.typed??e.w[r]??'')}" oninput="db.cur.typed=this.value;save()" placeholder="?"></label>${ultima(e,r)}${known(x.ex,r)?`<p class="mut">Otras repeticiones: ${known(x.ex,r)}</p>`:''}</div>${btn('Serie hecha, descansar','done()','main')}`;
   }
   h+=`<div class="row">${btn('Minimizar','go(back)')}${btn('Abandonar entreno','abandonar()')}</div>`;
  }
- if(view!='train'&&db.cur){const c=db.cur;h+=`<div style="height:110px"></div><div class="bar"><div>${esc(c.name)}: ${esc(db.ex[c.items[c.i].ex].name)}${c.rest?', descanso <b id="t"></b>':''}</div>${btn('Volver al entreno','resume()','main')}</div>`}
+ if(view!='train'&&db.cur){const c=db.cur;h+=`<div style="height:110px"></div><div class="bar"><div>${esc(c.name)}: ${esc(db.ex[c.items[c.i].ex].name)}${c.rest&&!c.rest.fin?', descanso <b id="t"></b>':''}</div>${btn('Volver al entreno','resume()','main')}</div>`}
  app.innerHTML=h;
- if(db.cur&&db.cur.rest){timer();tick=setInterval(timer,500)}
+ if(db.cur&&db.cur.rest&&!db.cur.rest.fin){timer();tick=setInterval(timer,500)}
 }
 function timer(){
  const p=db.cur.rest,s=Math.max(0,Math.ceil((p.end-Date.now())/1000)),t=document.getElementById('t');
@@ -108,7 +108,7 @@ function guardarEj(){
  if(k!=old&&db.ex[k])return aviso('Ya hay otro ejercicio con ese nombre.');
  for(const [r,kg] of lib.w){const n=parseInt(r),p=num(kg);if(!(n>0)||p==null||w[n]!=null)return aviso('Revisa los pesos: sin huecos ni repeticiones duplicadas.');w[n]=p}
  const antes=JSON.stringify(db);
- delete db.ex[old];db.ex[k]={name,w,img:lib.img};
+ const previo=db.ex[old];delete db.ex[old];db.ex[k]={...previo,name,w,img:lib.img};
  const cambia=x=>{if(x&&x.ex==old)x.ex=k};
  db.ses.forEach(s=>s.items.forEach(cambia));
  if(db.cur){db.cur.items.forEach(cambia);cambia(db.cur.rest)}
@@ -131,6 +131,9 @@ function dialogo(msg,si,valor){
 }
 const aviso=m=>dialogo(m);
 function abandonar(){dialogo('¿Abandonar el entreno?',()=>{db.cur=null;save();go('home')})}
+const NIVEL={mf:'Muy fácil',f:'Fácil',m:'Medio',d:'Difícil',md:'Muy difícil'};
+function ultima(e,r){const u=e.f&&e.f[r];return u?`<p class="mut">La última vez: <b>${NIVEL[u.e]}</b>${u.kg!=null?' con '+u.kg+' kg':''}</p>`:''}
+function terminar(){db.cur=null;save();go('home')}
 function resume(){back=view;go('train')}
 function go(v){view=v;render();scrollTo(0,0)}
 function fit(r){const a=r.slice(0,draft.n);while(a.length<draft.n)a.push(a[a.length-1]);return a}
@@ -177,14 +180,16 @@ function done(){
  try{audio=audio||new AudioContext();audio.resume()}catch(e){}
  let secs=x.rs;
  if(++c.s>=x.reps.length){c.s=0;c.i++;secs=x.re}
- if(c.i>=c.items.length){
-  const last={ex:x.ex,reps:r};db.cur=null;save();
-  go('home');
-  return dialogo('¡Entreno terminado! Peso de la última serie para la próxima vez (kg):',v=>{if(num(v)!=null){db.ex[last.ex].w[last.reps]=num(v);save()}},w??'');
- }
- c.rest={end:Date.now()+secs*1000,ex:x.ex,reps:r,w,rate:null};save();go('train');
+ const fin=c.i>=c.items.length;
+ if(fin){c.i=c.items.length-1;c.s=c.items[c.i].reps.length-1}
+ c.rest={end:Date.now()+secs*1000,ex:x.ex,reps:r,w,rate:null,fin};save();go('train');
 }
-function rate(k){db.cur.rest.rate=k;if(k=='b'){const p=db.cur.rest;if(p.w!=null)db.ex[p.ex].w[p.reps]=p.w}save();render()}
+function rate(k){
+ const p=db.cur.rest,e=db.ex[p.ex];p.rate=k;
+ (e.f=e.f||{})[p.reps]={e:k,kg:p.w};
+ if(k!='mf'&&k!='md'&&p.w!=null)e.w[p.reps]=p.w;
+ save();render();
+}
 function next(v){const p=db.cur.rest,n=num(v);if(n!=null){db.ex[p.ex].w[p.reps]=n;save();render()}}
 function exportar(){
  const a=document.createElement('a');
