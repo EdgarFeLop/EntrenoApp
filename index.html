@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mis entrenamientos</title>
+<style>
+:root{color-scheme:light;--bg:#eef0f2;--card:#fff;--ink:#17202b;--mut:#5b6775;--line:#cdd3da;--blue:#1757c2;--green:#197a46;--red:#c22f2f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141a21;--card:#1f2731;--ink:#eef2f6;--mut:#a3afbd;--line:#384452;--blue:#3b7be0;--green:#25945a;--red:#d64a4a}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:520px;padding:16px;background:var(--bg);color:var(--ink);font:17px Roboto,system-ui,sans-serif}
+h1,h2,.big{font-family:"Roboto Condensed",sans-serif-condensed,sans-serif}
+h1{font-size:30px;margin:4px 0 16px}h2{font-size:24px;margin:0 0 8px}
+.card{background:var(--card);border-radius:10px;padding:14px;margin-bottom:12px}
+button,input,.file{font:inherit;min-height:48px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+input{width:100%}
+button,.file{cursor:pointer}
+.main{width:100%;background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;margin-top:10px}
+.row{display:flex;gap:8px;margin-top:8px;align-items:end;flex-wrap:wrap}.row>*{flex:1}
+label{display:block;font-size:14px;color:var(--mut);margin-top:8px}label input{margin-top:4px}
+.mut{color:var(--mut);font-size:15px}
+.big{font-size:88px;font-weight:700;text-align:center;line-height:1.1;font-variant-numeric:tabular-nums}
+.weight{font-size:56px;height:88px;text-align:center;font-weight:700;border:3px solid var(--ink)}
+.on{color:#fff!important}.f.on{background:var(--green)}.b.on{background:var(--blue)}.d.on{background:var(--red)}
+.foto{display:block;width:100%;max-height:240px;object-fit:contain;border-radius:8px;margin:8px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;padding:10px 16px;background:var(--card);border-top:3px solid var(--blue)}
+.capa{position:fixed;inset:0;z-index:9;background:#0009;display:flex;padding:16px}.capa .card{width:100%;max-width:440px;margin:auto}
+.warn{border:2px solid var(--red)}
+</style></head><body><main id="app"></main>
+<script>
+// COMPATIBILIDAD: no cambiar KEY. Si cambia el formato de los datos, subir VERSION y convertir los antiguos en migrar().
+const KEY='entreno_v1',VERSION=1;
+function migrar(d){d.ex=d.ex||{};d.ses=d.ses||[];d.cur=d.cur||null;d.aj=Object.assign({sonido:true},d.aj);d.v=VERSION;return d}
+let db=migrar({}),ok=true,view='home',back='home',draft,idx,tick;
+try{localStorage.setItem('prueba','1');const s=localStorage.getItem(KEY);if(s)db=migrar(JSON.parse(s))}catch(e){ok=false}
+const app=document.getElementById('app');
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){ok=false}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?n:null};
+const key=n=>n.trim().toLowerCase();
+const val=id=>document.getElementById(id).value;
+const known=(k,skip)=>Object.entries((db.ex[k]||{w:{}}).w).filter(([r])=>r!=skip).sort((a,b)=>b[0]-a[0]).map(([r,w])=>r+' reps: '+w+' kg').join(', ');
+const btn=(t,a,c='')=>`<button class="${c}" onclick="${a}">${t}</button>`;
+
+function render(){
+ clearInterval(tick);
+ let h=ok?'':'<div class="card warn">Este navegador no está guardando los datos. Abre el archivo con Chrome.</div>';
+ if(view=='home'){
+  h+=`<div style="display:flex;justify-content:space-between;align-items:start;gap:8px"><h1>Mis entrenamientos</h1><button onclick="go('ajustes')" aria-label="Ajustes" style="display:flex;align-items:center;gap:8px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9.5" stroke-width="3.5" stroke-dasharray="3.73 3.73"/><circle cx="12" cy="12" r="6.5" stroke-width="3"/></svg>Ajustes</button></div>`;
+  if(db.cur)h+=`<div class="card"><h2>${esc(db.cur.name)} a medias</h2>${btn('Continuar','resume()','main')}</div>`;
+  if(!db.ses.length)h+='<p class="mut">Aún no hay sesiones. Crea la primera con tu rutina.</p>';
+  db.ses.forEach((s,i)=>h+=`<div class="card"><h2>${esc(s.name)}</h2><div class="mut">${s.items.map(x=>esc(db.ex[x.ex].name)).join(', ')}</div><div class="row">${btn('Empezar',`start(${i})`,'b on')}${btn('Editar',`edit(${i})`)}${btn('Borrar',`del(${i})`)}</div></div>`);
+  h+=btn('Nueva sesión','edit(-1)','main')+btn('Biblioteca de ejercicios','go(\'lib\')','main')+`<h2 style="margin-top:28px">Copia de seguridad</h2><div class="row">${btn('Exportar datos','exportar()')}<label class="file" style="text-align:center">Importar datos<input type="file" accept=".json,application/json" hidden onchange="importar(this)"></label></div>`;
+ }
+ if(view=='ajustes')h+=`<h1>Ajustes</h1><div class="card"><label style="display:flex;gap:10px;align-items:center;min-height:48px;color:var(--ink)"><input type="checkbox" style="width:24px;min-height:24px" ${db.aj.sonido?'checked':''} onchange="db.aj.sonido=this.checked;save()">Emitir alarmas sonoras</label></div>${btn('Volver al inicio',"go('home')",'main')}`;
+ if(view=='lib')h+=libreria();
+ if(view=='ficha')h+=ficha();
+ if(view=='edit'){
+  h+=`<h1>${idx<0?'Nueva sesión':'Editar sesión'}</h1>${draft.step==1?`<label>Nombre de la sesión<input id="sn" value="${esc(draft.name)}" oninput="draft.name=this.value"></label><div class="card" style="margin-top:12px"><h2>Igual para todos los ejercicios</h2><label>Número de series<input type="number" min="1" max="20" value="${draft.n}" onchange="series(this.value)"></label><div class="row"><label>Descanso entre series (min)<input inputmode="decimal" value="${draft.rs}" oninput="draft.rs=this.value"></label><label>Descanso entre ejercicios (min)<input inputmode="decimal" value="${draft.re}" oninput="draft.re=this.value"></label></div></div><div class="row">${btn('Cancelar','go(\'home\')')}${btn('Siguiente: ejercicios','next1()','b on')}</div>`:`<p class="mut">${esc(draft.name)}: ${draft.n} series</p>`}<datalist id="exs">${Object.values(db.ex).map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>`;
+  const saved=Object.values(db.ex).map(e=>`<option value="${esc(e.name)}">${esc(e.name)}</option>`).join('');
+  if(draft.step==2){draft.items.forEach((x,i)=>{
+   h+=`<div class="card" style="margin-top:12px">${saved?`<label>Ejercicios guardados<select style="width:100%;min-height:48px;font:inherit" onchange="if(this.value){draft.items[${i}].name=this.value;render()}"><option value="">Elegir…</option>${saved}</select></label>`:''}<label>Ejercicio (elegido o nuevo)<input value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value;hint(${i})"></label>
+   <label style="display:flex;gap:10px;align-items:center;min-height:48px"><input type="checkbox" style="width:24px;min-height:24px" ${x.dif?'checked':''} onchange="distintas(${i},this.checked)">Repeticiones distintas en cada serie</label>${x.dif?`<div class="row">${x.reps.map((r,j)=>`<label style="min-width:60px">Serie ${j+1}<input type="number" min="1" value="${r}" oninput="draft.items[${i}].reps[${j}]=this.value;hint(${i})"></label>`).join('')}</div>`:`<label>Repeticiones (todas las series)<input type="number" min="1" value="${x.reps[0]}" oninput="draft.items[${i}].reps.fill(this.value);hint(${i})"></label>`}<label class="file" style="display:block;text-align:center;color:var(--ink)">Añadir o cambiar foto<input type="file" accept="image/*" hidden onchange="ponerFoto(${i},this)"></label><div id="h${i}">${pistas(x)}</div>`;
+   h+=`<div class="row">${i?btn('Subir',`move(${i})`):''}${btn('Quitar ejercicio',`draft.items.splice(${i},1);render()`)}</div></div>`;
+  });
+  h+=btn('Añadir ejercicio','add();render()','main')+`<div class="row">${btn('Atrás','draft.step=1;go(\'edit\')')}${btn('Guardar sesión','saveSes()','b on')}</div>`;}
+ }
+ if(view=='train'){
+  const c=db.cur,x=c.items[c.i],e=db.ex[x.ex],r=x.reps[c.s];
+  if(c.rest){
+   const p=c.rest;
+   h+=`<p class="mut">Descanso. Después: ${esc(e.name)}, serie ${c.s+1} de ${x.reps.length}, ${r} reps${e.w[r]!=null?' con '+e.w[r]+' kg':''}</p><div class="big" id="t" aria-live="polite"></div>${foto(e.img)}
+   <div class="card"><h2>¿Qué tal ${p.w!=null?p.w+' kg':'el peso'} en ${p.reps} reps de ${esc(db.ex[p.ex].name)}?</h2><div class="row">${[['f','Fácil'],['b','Bien'],['d','Difícil']].map(([k,t])=>btn(t,`rate('${k}')`,k+(p.rate==k?' on':''))).join('')}</div>
+   ${p.rate&&p.rate!='b'?`<label>Peso para la próxima vez (kg)<input inputmode="decimal" value="${db.ex[p.ex].w[p.reps]??''}" onchange="next(this.value)"></label>`:''}</div>${btn('Empezar siguiente serie','db.cur.rest=null;save();render()','main')}`;
+  }else{
+   h+=`<p class="mut">${esc(c.name)}, ejercicio ${c.i+1} de ${c.items.length}</p><h1>${esc(e.name)}</h1>${foto(e.img)}<div class="card"><div>Serie ${c.s+1} de ${x.reps.length}</div><div class="big">${r} reps</div><label>Peso (kg)<input id="w" class="weight" inputmode="decimal" value="${esc(c.typed??e.w[r]??'')}" oninput="db.cur.typed=this.value;save()" placeholder="?"></label>${known(x.ex,r)?`<p class="mut">Otras repeticiones: ${known(x.ex,r)}</p>`:''}</div>${btn('Serie hecha, descansar','done()','main')}`;
+  }
+  h+=`<div class="row">${btn('Minimizar','go(back)')}${btn('Abandonar entreno','abandonar()')}</div>`;
+ }
+ if(view!='train'&&db.cur){const c=db.cur;h+=`<div style="height:110px"></div><div class="bar"><div>${esc(c.name)}: ${esc(db.ex[c.items[c.i].ex].name)}${c.rest?', descanso <b id="t"></b>':''}</div>${btn('Volver al entreno','resume()','main')}</div>`}
+ app.innerHTML=h;
+ if(db.cur&&db.cur.rest){timer();tick=setInterval(timer,500)}
+}
+function timer(){
+ const p=db.cur.rest,s=Math.max(0,Math.ceil((p.end-Date.now())/1000)),t=document.getElementById('t');
+ t.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'¡Ya!';
+ if(!s&&!p.rang){p.rang=true;save();navigator.vibrate&&navigator.vibrate([400,200,400]);beep()}
+}
+let audio;
+function beep(){if(!db.aj.sonido)return;try{const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.6)}catch(e){}}
+let lib;
+const claves=()=>Object.keys(db.ex).sort((a,b)=>db.ex[a].name.localeCompare(db.ex[b].name,'es'));
+function libreria(){
+ let h='<h1>Ejercicios</h1>';
+ if(!claves().length)h+='<p class="mut">Los ejercicios aparecen aquí al guardar tu primera sesión.</p>';
+ claves().forEach((k,i)=>h+=`<div class="card"><h2>${esc(db.ex[k].name)}</h2>${foto(db.ex[k].img)}<p class="mut">${known(k)||'Sin pesos guardados'}</p>${btn('Editar',`abrir(${i})`,'main')}</div>`);
+ return h+btn('Volver al inicio',"go('home')",'main');
+}
+function abrir(i){const k=claves()[i],e=db.ex[k];lib={old:k,name:e.name,img:e.img,w:Object.entries(e.w).map(([r,w])=>[r,String(w)])};go('ficha')}
+function ficha(){
+ let h=`<h1>Editar ejercicio</h1><label>Nombre<input value="${esc(lib.name)}" oninput="lib.name=this.value"></label>${foto(lib.img)}<div class="row"><label class="file" style="text-align:center;color:var(--ink)">Añadir o cambiar foto<input type="file" accept="image/*" hidden onchange="ponerFoto(-1,this)"></label>${lib.img?btn('Quitar foto',"lib.img='';render()"):''}</div><h2 style="margin-top:20px">Pesos por repeticiones</h2>`;
+ lib.w.forEach((p,i)=>h+=`<div class="row"><label>Reps<input type="number" min="1" value="${esc(p[0])}" oninput="lib.w[${i}][0]=this.value"></label><label>Peso (kg)<input inputmode="decimal" value="${esc(p[1])}" oninput="lib.w[${i}][1]=this.value"></label>${btn('Quitar',`lib.w.splice(${i},1);render()`)}</div>`);
+ return h+`<div class="row">${btn('Añadir peso',"lib.w.push(['','']);render()")}</div><div class="row">${btn('Cancelar',"go('lib')")}${btn('Guardar ejercicio','guardarEj()','b on')}</div><div class="row">${btn('Borrar ejercicio','borrarEj()')}</div>`;
+}
+function guardarEj(){
+ const name=lib.name.trim(),k=key(name),old=lib.old,w={};
+ if(!name)return aviso('El ejercicio necesita un nombre.');
+ if(k!=old&&db.ex[k])return aviso('Ya hay otro ejercicio con ese nombre.');
+ for(const [r,kg] of lib.w){const n=parseInt(r),p=num(kg);if(!(n>0)||p==null||w[n]!=null)return aviso('Revisa los pesos: sin huecos ni repeticiones duplicadas.');w[n]=p}
+ const antes=JSON.stringify(db);
+ delete db.ex[old];db.ex[k]={name,w,img:lib.img};
+ const cambia=x=>{if(x&&x.ex==old)x.ex=k};
+ db.ses.forEach(s=>s.items.forEach(cambia));
+ if(db.cur){db.cur.items.forEach(cambia);cambia(db.cur.rest)}
+ if(ok)try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){db=JSON.parse(antes);return aviso('No queda espacio para guardar la foto.')}
+ go('lib');
+}
+function borrarEj(){
+ const usa=s=>s&&s.items.some(x=>x.ex==lib.old),en=db.ses.filter(usa).map(s=>s.name);
+ if(en.length||usa(db.cur))return aviso('No se puede borrar: está en '+(en.join(', ')||'el entreno en curso')+'.');
+ dialogo('¿Borrar el ejercicio y sus pesos?',()=>{delete db.ex[lib.old];save();go('lib')})
+}
+// Ventanas propias: algunos visores no muestran las del navegador
+function dialogo(msg,si,valor){
+ const d=document.createElement('div');d.className='capa';
+ d.innerHTML=`<div class="card" role="dialog" aria-modal="true"><p>${esc(msg)}</p>${valor!=null?`<input inputmode="decimal" aria-label="Peso (kg)" value="${esc(valor)}">`:''}<div class="row">${si?'<button>Cancelar</button>':''}<button class="b on">Aceptar</button></div></div>`;
+ const b=d.querySelectorAll('button');
+ if(si)b[0].onclick=()=>d.remove();
+ b[b.length-1].onclick=()=>{const i=d.querySelector('input');d.remove();if(si)si(i?i.value:null)};
+ document.body.appendChild(d);
+}
+const aviso=m=>dialogo(m);
+function abandonar(){dialogo('¿Abandonar el entreno?',()=>{db.cur=null;save();go('home')})}
+function resume(){back=view;go('train')}
+function go(v){view=v;render();scrollTo(0,0)}
+function fit(r){const a=r.slice(0,draft.n);while(a.length<draft.n)a.push(a[a.length-1]);return a}
+function add(){draft.items.push({name:'',reps:fit([12]),dif:false})}
+const foto=src=>src?`<img class="foto" alt="Foto del ejercicio" src="${esc(src)}">`:'';
+function ponerFoto(i,input){
+ const f=input.files[0],x=i<0?lib:draft.items[i];if(!f)return;
+ const img=new Image(),url=URL.createObjectURL(f);
+ img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);x.img=c.toDataURL('image/jpeg',.7);URL.revokeObjectURL(url);render()};
+ img.onerror=()=>aviso('No se pudo leer esa imagen.');
+ img.src=url;
+}
+function pistas(x){const k=key(x.name),src=x.img||(db.ex[k]&&db.ex[k].img);if(!db.ex[k])return foto(src);return foto(src)+[...new Set(x.reps.map(Number))].filter(r=>r>0).map(r=>{const w=db.ex[k].w[r];return `<p class="mut">${r} reps: ${w!=null?w+' kg':'sin peso aún. '+(known(k)?'Conocidos: '+known(k):'')}</p>`}).join('')}
+function hint(i){document.getElementById('h'+i).innerHTML=pistas(draft.items[i])}
+function distintas(i,on){const x=draft.items[i];x.dif=on;if(!on)x.reps.fill(x.reps[0]);render()}
+const mins=s=>String(Math.round(s/60*100)/100).replace('.',',');
+function next1(){if(!draft.name.trim())return aviso('Ponle un nombre a la sesión.');if(num(draft.rs)==null||num(draft.re)==null)return aviso('Revisa los descansos: minutos, por ejemplo 1,5.');draft.step=2;go('edit')}
+function edit(i){
+ idx=i;const o=db.ses[i],f=o&&o.items[0];
+ draft={step:1,name:o?o.name:'',n:f?f.reps.length:3,rs:mins(f?f.rs:90),re:mins(f?f.re:150),items:[]};
+ if(o)draft.items=o.items.map(x=>({name:db.ex[x.ex].name,reps:fit(x.reps),dif:new Set(x.reps).size>1}));else add();
+ go('edit');
+}
+function series(v){draft.n=Math.min(20,Math.max(1,parseInt(v)||1));draft.items.forEach(x=>x.reps=fit(x.reps));render()}
+function move(i){const a=draft.items;[a[i-1],a[i]]=[a[i],a[i-1]];render()}
+function saveSes(){
+ const a=draft.items;
+ if(!draft.name.trim()||!a.length||a.some(x=>!x.name.trim()||x.reps.some(r=>!(parseInt(r)>0))))return aviso('Falta el nombre de la sesión, un ejercicio o alguna repetición.');
+ const antes=JSON.stringify(db);
+ const s={name:draft.name.trim(),items:a.map(x=>{const k=key(x.name);db.ex[k]=db.ex[k]||{name:x.name.trim(),w:{}};if(x.img)db.ex[k].img=x.img;return{ex:k,reps:x.reps.map(r=>parseInt(r)),rs:Math.round(num(draft.rs)*60),re:Math.round(num(draft.re)*60)}})};
+ if(idx<0)db.ses.push(s);else db.ses[idx]=s;
+ if(ok)try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){db=JSON.parse(antes);return aviso('No queda espacio para guardar. Prueba sin las fotos nuevas.')}
+ go('home');
+}
+function del(i){dialogo('¿Borrar esta sesión? Los pesos se conservan.',()=>{db.ses.splice(i,1);save();render()})}
+function start(i){
+ if(db.cur)return dialogo('Hay un entreno a medias. ¿Descartarlo?',()=>{db.cur=null;start(i)});
+ db.cur={...JSON.parse(JSON.stringify(db.ses[i])),i:0,s:0,rest:null};back='home';save();go('train');
+}
+function done(){
+ const c=db.cur,x=c.items[c.i],r=x.reps[c.s],w=num(val('w'));
+ if(val('w').trim()&&w==null)return aviso('El peso no es un número válido.');
+ if(w!=null)db.ex[x.ex].w[r]=w;delete c.typed;
+ try{audio=audio||new AudioContext();audio.resume()}catch(e){}
+ let secs=x.rs;
+ if(++c.s>=x.reps.length){c.s=0;c.i++;secs=x.re}
+ if(c.i>=c.items.length){
+  const last={ex:x.ex,reps:r};db.cur=null;save();
+  go('home');
+  return dialogo('¡Entreno terminado! Peso de la última serie para la próxima vez (kg):',v=>{if(num(v)!=null){db.ex[last.ex].w[last.reps]=num(v);save()}},w??'');
+ }
+ c.rest={end:Date.now()+secs*1000,ex:x.ex,reps:r,w,rate:null};save();go('train');
+}
+function rate(k){db.cur.rest.rate=k;if(k=='b'){const p=db.cur.rest;if(p.w!=null)db.ex[p.ex].w[p.reps]=p.w}save();render()}
+function next(v){const p=db.cur.rest,n=num(v);if(n!=null){db.ex[p.ex].w[p.reps]=n;save();render()}}
+function exportar(){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));
+ a.download='entrenamientos-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.appendChild(a);a.click();a.remove();
+}
+function importar(input){
+ const f=input.files[0];if(!f)return;
+ f.text().then(t=>{const d=JSON.parse(t);if(!d.ex||!Array.isArray(d.ses))throw 0;if(d.v>VERSION)return aviso('Esta copia es de una versión más nueva de la app.');dialogo('Esto sustituye los datos actuales. ¿Continuar?',()=>{db=migrar(d);save();go('home')})}).catch(()=>aviso('Ese archivo no es una copia válida.'));
+}
+if(db.cur)view='train';
+render();
+if('serviceWorker' in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
